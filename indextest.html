@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>O Tempo Nunca Para</title>
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background-color: #000;
+            color: #fff;
+            font-family: 'Times New Roman', Times, serif;
+            overflow: hidden;
+        }
+        #canvas-bg, #canvas-cracks {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            pointer-events: none;
+        }
+        #canvas-cracks {
+            z-index: 10;
+        }
+        .screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 1.5s ease;
+            z-index: 5;
+        }
+        .screen.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+        .cinematic-text {
+            font-size: 24pt;
+            letter-spacing: 4px;
+            color: #e0e0e0;
+            text-shadow: 0 0 15px rgba(255,255,255,0.3);
+            text-align: center;
+            max-width: 80%;
+            line-height: 1.6;
+            opacity: 0;
+            transition: opacity 2s ease, transform 2s ease;
+            transform: scale(0.95);
+        }
+        .cinematic-text.show {
+            opacity: 1;
+            transform: scale(1);
+        }
+        #main-ui {
+            position: absolute;
+            top: 10%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            text-align: center;
+            width: 100%;
+            z-index: 6;
+            pointer-events: none;
+        }
+        .instruction {
+            font-size: 14pt;
+            letter-spacing: 2px;
+            color: #8899a6;
+            margin-bottom: 10px;
+            text-shadow: 0 0 8px rgba(0,0,0,0.5);
+        }
+        .countdown {
+            font-size: 42pt;
+            font-weight: bold;
+            letter-spacing: 6px;
+            color: #d1d9e0;
+            text-shadow: 0 0 20px rgba(255,255,255,0.1);
+            transition: color 0.3s ease;
+        }
+        #clock-container {
+            position: absolute;
+            width: 160px;
+            height: 160px;
+            left: calc(50% - 80px);
+            top: calc(50% - 80px);
+            z-index: 8;
+            cursor: pointer;
+            transition: transform 0.1s cubic-bezier(0.25, 0.8, 0.25, 1);
+            will-change: transform, left, top;
+        }
+        .clock-body {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            background: radial-gradient(circle, #2c3540 0%, #11161b 70%, #080a0d 100%);
+            border: 6px solid #4a5768;
+            box-shadow: 0 0 30px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,0.9), 0 0 15px rgba(74,87,104,0.3);
+            position: relative;
+        }
+        .clock-body::before {
+            content: '';
+            position: absolute;
+            top: -22px;
+            left: calc(50% - 15px);
+            width: 30px;
+            height: 20px;
+            border: 4px solid #4a5768;
+            border-bottom: none;
+            border-radius: 6px 6px 0 0;
+        }
+        .clock-loop {
+            position: absolute;
+            top: -38px;
+            left: calc(50% - 22px);
+            width: 44px;
+            height: 24px;
+            border: 4px solid #3a4554;
+            border-radius: 50% 50% 0 0;
+        }
+        .clock-face {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            bottom: 10px;
+            border-radius: 50%;
+            background: #e6ebed;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.4);
+            overflow: hidden;
+        }
+        .clock-face::after {
+            content: '';
+            position: absolute;
+            width: 8px;
+            height: 8px;
+            background: #111;
+            border-radius: 50%;
+            top: calc(50% - 4px);
+            left: calc(50% - 4px);
+            z-index: 3;
+        }
+        .hand {
+            position: absolute;
+            background: #111;
+            transform-origin: bottom center;
+            bottom: 50%;
+            left: calc(50% - 2px);
+            border-radius: 2px;
+        }
+        .hour-hand { width: 4px; height: 35px; z-index: 1; }
+        .minute-hand { width: 3px; height: 50px; z-index: 2; }
+        .second-hand { width: 1.5px; height: 55px; background: #8a1c1c; left: calc(50% - 0.75px); z-index: 3; }
+        .background-phrase {
+            position: absolute;
+            font-size: 16pt;
+            letter-spacing: 2px;
+            color: rgba(255, 255, 255, 0.15);
+            text-shadow: 0 0 8px rgba(255,255,255,0.05);
+            pointer-events: none;
+            z-index: 2;
+            opacity: 0;
+            transition: opacity 1.5s ease;
+        }
+        .exhaustion-box {
+            position: absolute;
+            bottom: 12%;
+            right: 8%;
+            background: rgba(10, 15, 20, 0.85);
+            border: 1px solid rgba(74, 87, 104, 0.4);
+            padding: 25px 35px;
+            border-radius: 4px;
+            box-shadow: 0 10px 40px rgba(0,0,0,0.6);
+            z-index: 9;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: opacity 1s ease, transform 1s ease;
+            text-align: center;
+            pointer-events: none;
+            max-width: 320px;
+        }
+        .exhaustion-box.show {
+            opacity: 1;
+            transform: translateY(0);
+            pointer-events: auto;
+        }
+        .exhaustion-text {
+            font-size: 13pt;
+            letter-spacing: 1px;
+            margin-bottom: 20px;
+            color: #ced9e0;
+        }
+        .btn-container {
+            display: flex;
+            justify-content: center;
+            gap: 20px;
+        }
+        .btn {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.3);
+            color: #fff;
+            padding: 8px 24px;
+            font-family: inherit;
+            font-size: 11pt;
+            letter-spacing: 2px;
+            cursor: pointer;
+            transition: background 0.3s, border 0.3s, color 0.3s;
+        }
+        .btn:hover {
+            background: #fff;
+            color: #000;
+            border-color: #fff;
+        }
+        #flash-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: #fff;
+            opacity: 0;
+            z-index: 20;
+            pointer-events: none;
+        }
+        .final-title {
+            font-size: 36pt;
+            letter-spacing: 8px;
+            color: #fff;
+            text-shadow: 0 0 25px rgba(255,255,255,0.4);
+            margin-bottom: 20px;
+            text-align: center;
+            font-weight: bold;
+        }
+        .final-subtitle {
+            font-size: 14pt;
+            letter-spacing: 2px;
+            color: #a0aab5;
+            text-align: center;
+            max-width: 600px;
+            line-height: 1.6;
+            margin-bottom: 40px;
+        }
+        .vignette {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            box-shadow: inset 0 0 100px rgba(0,0,0,0.9);
+            z-index: 12;
+            pointer-events: none;
+            transition: box-shadow 0.5s ease;
+        }
+        @media (max-width: 768px) {
+            .cinematic-text { font-size: 18pt; }
+            .countdown { font-size: 32pt; }
+            .instruction { font-size: 11pt; }
+            #clock-container { width: 130px; height: 130px; left: calc(50% - 65px); top: calc(50% - 65px); }
+            .final-title { font-size: 24pt; }
+            .final-subtitle { font-size: 11pt; max-width: 85%; }
+            .exhaustion-box { left: 5%; right: 5%; bottom: 5%; margin: auto; }
+        }
+    </style>
+</head>
+<body>
+
+    <canvas id="canvas-bg"></canvas>
+    <canvas id="canvas-cracks"></canvas>
+    <div id="flash-overlay"></div>
+    <div class="vignette" id="vignette-effect"></div>
+
+    <div id="scene-intro" class="screen active">
+        <div id="intro-text" class="cinematic-text"></div>
+    </div>
+
+    <div id="scene-main" class="screen">
+        <div id="main-ui">
+            <div class="instruction" id="main-instruction">Clique no relógio para o tempo parar.</div>
+            <div class="countdown" id="countdown-display">01:30</div>
+        </div>
+
+        <div id="clock-container">
+            <div class="clock-loop"></div>
+            <div class="clock-body">
+                <div class="clock-face">
+                    <div class="hand hour-hand" id="h-hand"></div>
+                    <div class="hand minute-hand" id="m-hand"></div>
+                    <div class="hand second-hand" id="s-hand"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="exhaustion-box" id="exhaustion-ui">
+            <div class="exhaustion-text" id="exhaustion-msg">Você parece cansado.</div>
+            <div class="btn-container" id="exhaustion-btns" style="display: none;">
+                <button class="btn" id="btn-sim">SIM</button>
+                <button class="btn" id="btn-nao">NÃO</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="scene-sim-final" class="screen">
+        <div id="sim-text" class="cinematic-text" style="margin-bottom: 30px;"></div>
+        <div id="sim-static-ui" style="display: none; flex-direction: column; align-items: center;">
+            <div class="final-title">O TEMPO NUNCA PARA.</div>
+            <div class="final-subtitle" id="sim-subtext" style="opacity: 0; transition: opacity 2s ease;">Não é porque você quer parar o tempo que ele irá parar por você.</div>
+            <button class="btn" id="btn-restart-sim" style="opacity: 0; transition: opacity 2s ease; margin-top: 20px;">REINICIAR</button>
+        </div>
+    </div>
+
+    <div id="scene-nao-interlude" class="screen">
+        <div id="nao-text" class="cinematic-text">Entendo...</div>
+    </div>
+
+    <div id="scene-timeout-final" class="screen">
+        <div id="timeout-text-1" class="cinematic-text" style="margin-bottom: 20px;"></div>
+        <div id="timeout-text-2" class="cinematic-text" style="font-size: 14pt; color: #a0aab5; margin-bottom: 40px;"></div>
+        <button class="btn" id="btn-restart-timeout" style="display: none; margin-top: 20px;">REINICIAR</button>
+    </div>
+
+    <script>
+        // CONFIGURAÇÕES E ESTADOS
+        const state = {
+            timeRemaining: 90, // 1:30 minutos em segundos
+            speedMultiplier: 1,      // Velocidade do tempo (Muda se clicar no NÃO)
+            urgencyMultiplier: 1,    // Aceleração exponencial da reta final (<30s)
+            clockEvasionForce: 1,
+            isExhaustionTriggered: false,
+            audioContext: null,
+            ticTacTimeout: null,
+            countdownTimeout: null,
+            backgroundPhrasesInterval: null,
+            shakeIntensity: 0,
+            cracksProgress: 0,
+            isCracking: false
+        };
+
+        const backgroundPhrasesPool = [
+            "O tempo está acabando.", "Apresse-se.", "Você consegue fazer isso?",
+            "Mais rápido.", "Quase lá.", "Continue.", "Ele está escapando.",
+            "Você realmente acredita que consegue?", "Corra.", "Nunca é suficiente."
+        ];
+
+        // ELEMENTOS DOM
+        const bgCanvas = document.getElementById('canvas-bg');
+        const bgCtx = bgCanvas.getContext('2d');
+        const cracksCanvas = document.getElementById('canvas-cracks');
+        const cracksCtx = cracksCanvas.getContext('2d');
+        const clock = document.getElementById('clock-container');
+        const countdownDisplay = document.getElementById('countdown-display');
+        const vignette = document.getElementById('vignette-effect');
+        const flashOverlay = document.getElementById('flash-overlay');
+
+        // RESIZE CANVASES
+        function resizeCanvases() {
+            bgCanvas.width = window.innerWidth;
+            bgCanvas.height = window.innerHeight;
+            cracksCanvas.width = window.innerWidth;
+            cracksCanvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resizeCanvases);
+        resizeCanvases();
+
+        // CANVAS PARTICLES EFFECT
+        const particles = [];
+        for (let i = 0; i < 60; i++) {
+            particles.push({
+                x: Math.random() * window.innerWidth,
+                y: Math.random() * window.innerHeight,
+                radius: Math.random() * 1.5 + 0.5,
+                speedX: (Math.random() - 0.5) * 0.3,
+                speedY: -Math.random() * 0.5 - 0.2,
+                alpha: Math.random() * 0.5 + 0.1
+            });
+        }
+
+        function animate() {
+            bgCtx.clearRect(0, 0, bgCanvas.width, bgCanvas.height);
+            
+            // Desenhar partículas sutis (azul profundo / cinza)
+            bgCtx.fillStyle = 'rgba(140, 160, 180, ';
+            particles.forEach(p => {
+                bgCtx.beginPath();
+                bgCtx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                bgCtx.fillStyle = `rgba(100, 130, 160, ${p.alpha})`;
+                bgCtx.fill();
+                
+                p.x += p.speedX;
+                p.y += p.speedY;
+                if (p.y < -10) {
+                    p.y = bgCanvas.height + 10;
+                    p.x = Math.random() * bgCanvas.width;
+                }
+            });
+
+            // Efeito de Tremor na Tela
+            if (state.shakeIntensity > 0) {
+                const dx = (Math.random() - 0.5) * state.shakeIntensity;
+                const dy = (Math.random() - 0.5) * state.shakeIntensity;
+                document.body.style.transform = `translate(${dx}px, ${dy}px)`;
+            } else {
+                document.body.style.transform = 'none';
+            }
+
+            // Renderizar rachaduras progressivas se ativo
+            if (state.isCracking) {
+                drawCracksProgressive();
+            }
+
+            requestAnimationFrame(animate);
+        }
+        animate();
+
+        // WEB AUDIO API - EFEITOS SONOROS
+        function initAudio() {
+            if (!state.audioContext) {
+                state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                startTicTac();
+            }
+        }
+
+        function playSound(type) {
+            if (!state.audioContext) return;
+            const ctx = state.audioContext;
+            const now = ctx.currentTime;
+            
+            if (type === 'tick' || type === 'tack') {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'triangle';
+                osc.frequency.setValueAtTime(type === 'tick' ? 800 : 600, now);
+                
+                // Intensidade e agressividade do som baseadas na velocidade atual
+                const intensity = state.timeRemaining < 30 ? 0.4 : 0.15;
+                gain.gain.setValueAtTime(intensity, now);
+                gain.gain.exponentialRampToValueAtTime(0.0001, now + (0.04 / (state.speedMultiplier * state.urgencyMultiplier)));
+                
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.05);
+            } else if (type === 'crack') {
+                const bufferSize = ctx.sampleRate * 0.1;
+                const buffer = ctx.createBuffer(1, bufferSize, ctx.sampleRate);
+                const data = buffer.getChannelData(0);
+                for (let i = 0; i < bufferSize; i++) {
+                    data[i] = Math.random() * 2 - 1;
+                }
+                const noise = ctx.createBufferSource();
+                noise.buffer = buffer;
+                const filter = ctx.createBiquadFilter();
+                filter.type = 'bandpass';
+                filter.frequency.value = 1200;
+                const gain = ctx.createGain();
+                gain.gain.setValueAtTime(0.3, now);
+                gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+                
+                noise.connect(filter);
+                filter.connect(gain);
+                gain.connect(ctx.destination);
+                noise.start(now);
+            } else if (type === 'rumble') {
+                const osc = ctx.createOscillator();
+                const gain = ctx.createGain();
+                osc.type = 'sawtooth';
+                osc.frequency.setValueAtTime(45, now);
+                gain.gain.setValueAtTime(0.4, now);
+                gain.gain.linearRampToValueAtTime(0.01, now + 0.8);
+                osc.connect(gain);
+                gain.connect(ctx.destination);
+                osc.start(now);
+                osc.stop(now + 0.8);
+            }
+        }
+
+        function startTicTac() {
+            let isTick = true;
+            function scheduleNext() {
+                // Sincroniza dinamicamente o som do tic-tac com a aceleração do tempo
+                const currentInterval = 1000 / (state.speedMultiplier * state.urgencyMultiplier);
+                
+                state.ticTacTimeout = setTimeout(() => {
+                    playSound(isTick ? 'tick' : 'tack');
+                    isTick = !isTick;
+                    scheduleNext();
+                }, currentInterval);
+            }
+            scheduleNext();
+        }
+
+        function stopTicTac() {
+            clearTimeout(state.ticTacTimeout);
+        }
+
+        // CONTROLADOR DE TELAS
+        function switchScreen(fromId, toId) {
+            document.getElementById(fromId).classList.remove('active');
+            setTimeout(() => {
+                document.getElementById(toId).classList.add('active');
+            }, 50);
+        }
+
+        // CENÁRIO INICIAL (INTRO)
+        const introText = document.getElementById('intro-text');
+        setTimeout(() => {
+            introText.textContent = "O tempo passa.";
+            introText.classList.add('show');
+        }, 1000);
+
+        setTimeout(() => {
+            introText.classList.remove('show');
+        }, 4000);
+
+        setTimeout(() => {
+            introText.textContent = "E você tenta alcançá-lo.";
+            introText.classList.add('show');
+        }, 6500);
+
+        setTimeout(() => {
+            introText.classList.remove('show');
+        }, 9500);
+
+        setTimeout(() => {
+            switchScreen('scene-intro', 'scene-main');
+            initClockPosition();
+            startCountdown();
+            startBackgroundPhrases();
+            window.addEventListener('mousemove', () => { initAudio(); }, { once: true });
+            window.addEventListener('touchstart', () => { initAudio(); }, { once: true });
+        }, 11500);
+
+
+        // RELÓGIO: MOVIMENTO INTELIGENTE DE EVASÃO
+        let clockX = 0;
+        let clockY = 0;
+        const clockRadius = 80;
+
+        function initClockPosition() {
+            clockX = window.innerWidth / 2;
+            clockY = window.innerHeight / 2;
+            updateClockDOM();
+        }
+
+        function updateClockDOM() {
+            clock.style.left = `${clockX - clockRadius}px`;
+            clock.style.top = `${clockY - clockRadius}px`;
+        }
+
+        function handleEvasion(e) {
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            if (!clientX || !clientY) return;
+
+            const dx = clockX - clientX;
+            const dy = clockY - clientY;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            
+            const triggerDistance = 180;
+
+            if (distance < triggerDistance) {
+                state.clockEvasionForce += 0.12;
+                let speed = (triggerDistance - distance) * 0.35 * state.clockEvasionForce;
+                if (speed > 45) speed = 45;
+
+                let moveX = (dx / distance) * speed;
+                let moveY = (dy / distance) * speed;
+
+                const margin = 100;
+                if (clockX + moveX < margin || clockX + moveX > window.innerWidth - margin) {
+                    moveY += moveY > 0 ? speed : -speed;
+                }
+                if (clockY + moveY < margin || clockY + moveY > window.innerHeight - margin) {
+                    moveX += moveX > 0 ? speed : -speed;
+                }
+
+                clockX += moveX;
+                clockY += moveY;
+
+                clockX = Math.max(margin, Math.min(window.innerWidth - margin, clockX));
+                clockY = Math.max(margin, Math.min(window.innerHeight - margin, clockY));
+
+                updateClockDOM();
+            }
+        }
+
+        window.addEventListener('mousemove', handleEvasion);
+        window.addEventListener('touchmove', handleEvasion, { passive: true });
+
+        // ANIMAÇÃO DOS PONTEIROS DO RELÓGIO
+        function updateClockHands() {
+            const now = new Date();
+            const elapsed = (120 - state.timeRemaining) * state.speedMultiplier * state.urgencyMultiplier * 5; 
+            const sDeg = (now.getSeconds() * 6) + (elapsed * 6);
+            const mDeg = (now.getMinutes() * 6) + (elapsed * 0.1);
+            const hDeg = (now.getHours() * 30) + (elapsed * 0.01);
+
+            document.getElementById('s-hand').style.transform = `rotate(${sDeg}deg)`;
+            document.getElementById('m-hand').style.transform = `rotate(${mDeg}deg)`;
+            document.getElementById('h-hand').style.transform = `rotate(${hDeg}deg)`;
+            
+            requestAnimationFrame(updateClockHands);
+        }
+        requestAnimationFrame(updateClockHands);
+
+
+        // CONTAGEM REGRESSIVA DINÂMICA (Para permitir aceleração na reta final)
+        function startCountdown() {
+            clearTimeout(state.countdownTimeout);
+            
+            function loop() {
+                state.timeRemaining -= 1;
+                
+                if (state.timeRemaining <= 0) {
+                    state.timeRemaining = 0;
+                    updateCountdownDisplay();
+                    triggerTimeoutFinal();
+                } else {
+                    updateCountdownDisplay();
+                    applyUrgencyEffects();
+                    
+                    // Se estiver abaixo dos 30 segundos, o tempo acelera progressivamente
+                    if (state.timeRemaining < 30) {
+                        state.urgencyMultiplier = 1 + (30 - state.timeRemaining) * 0.25; 
+                    } else {
+                        state.urgencyMultiplier = 1;
+                    }
+                    
+                    // Calcula o próximo milissegundo dinamicamente
+                    const nextTickDelay = 1000 / (state.speedMultiplier * state.urgencyMultiplier);
+                    state.countdownTimeout = setTimeout(loop, nextTickDelay);
+                }
+            }
+            
+            state.countdownTimeout = setTimeout(loop, 1000 / state.speedMultiplier);
+        }
+
+        function updateCountdownDisplay() {
+            const minutes = Math.floor(state.timeRemaining / 60);
+            const seconds = state.timeRemaining % 60;
+            countdownDisplay.textContent = `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
+        }
+
+        function applyUrgencyEffects() {
+            if (state.timeRemaining < 30) {
+                state.shakeIntensity = 2.0 * state.urgencyMultiplier; // O tremor acompanha a velocidade!
+                countdownDisplay.style.color = '#bf2626';
+                vignette.style.boxShadow = 'inset 0 0 140px rgba(180, 10, 10, 0.6), inset 0 0 220px rgba(0,0,0,0.95)';
+            } else if (state.timeRemaining < 60) {
+                state.shakeIntensity = 1.0;
+                countdownDisplay.style.color = '#e67e22';
+                vignette.style.boxShadow = 'inset 0 0 100px rgba(100, 40, 10, 0.2), inset 0 0 150px rgba(0,0,0,0.9)';
+            } else {
+                state.shakeIntensity = 0;
+                countdownDisplay.style.color = '#d1d9e0';
+                vignette.style.boxShadow = 'inset 0 0 100px rgba(0,0,0,0.9)';
+            }
+        }
+
+
+        // FRASES DE FUNDO EM POSIÇÕES ALEATÓRIAS
+        function startBackgroundPhrases() {
+            state.backgroundPhrasesInterval = setInterval(() => {
+                if (document.getElementById('scene-main').classList.contains('active')) {
+                    createPhraseElement();
+                }
+            }, 3500);
+        }
+
+        function createPhraseElement() {
+            const text = backgroundPhrasesPool[Math.floor(Math.random() * backgroundPhrasesPool.length)];
+            const el = document.createElement('div');
+            el.className = 'background-phrase';
+            el.textContent = text;
+            
+            const x = Math.random() * (window.innerWidth - 300) + 50;
+            const y = Math.random() * (window.innerHeight - 100) + 50;
+            
+            el.style.left = `${x}px`;
+            el.style.top = `${y}px`;
+            
+            document.getElementById('scene-main').appendChild(el);
+            
+            setTimeout(() => { el.style.opacity = '1'; }, 100);
+            setTimeout(() => { el.style.opacity = '0'; }, 2500);
+            setTimeout(() => { el.remove(); }, 4000);
+        }
+
+
+        // EVENTO DE EXAUSTÃO (A partir de 45 segundos de jogo)
+        setTimeout(() => {
+            if (document.getElementById('scene-main').classList.contains('active')) {
+                triggerExhaustionUI();
+            }
+        }, 35000);
+
+        function triggerExhaustionUI() {
+            const box = document.getElementById('exhaustion-ui');
+            const msg = document.getElementById('exhaustion-msg');
+            const btns = document.getElementById('exhaustion-btns');
+            
+            box.classList.add('show');
+            
+            setTimeout(() => {
+                msg.style.opacity = '0';
+                setTimeout(() => {
+                    msg.textContent = "Deseja parar o tempo?";
+                    msg.style.opacity = '1';
+                    btns.style.display = 'flex';
+                }, 800);
+            }, 4000);
+        }
+
+
+        // CAMINHO DO "SIM" (RACHADURAS E COLAPSO DO TEMPO)
+        document.getElementById('btn-sim').addEventListener('click', () => {
+            document.getElementById('exhaustion-ui').classList.remove('show');
+            stopTicTac();
+            clearTimeout(state.countdownTimeout);
+            initAudio();
+            
+            document.getElementById('main-ui').style.opacity = '0';
+            clock.style.opacity = '0';
+            window.removeEventListener('mousemove', handleEvasion);
+            window.removeEventListener('touchmove', handleEvasion);
+
+            setTimeout(() => {
+                switchScreen('scene-main', 'scene-sim-final');
+                executeSimSequence();
+            }, 1000);
+        });
+
+        function executeSimSequence() {
+            const simText = document.getElementById('sim-text');
+            
+            setTimeout(() => {
+                simText.textContent = "Você tentou para-lo.";
+                simText.classList.add('show');
+            }, 500);
+
+            setTimeout(() => { simText.classList.remove('show'); }, 3500);
+
+            setTimeout(() => {
+                simText.textContent = "Achou que tinha tudo sob controle?";
+                simText.classList.add('show');
+            }, 5500);
+
+            setTimeout(() => {
+                simText.classList.remove('show');
+            }, 8500);
+
+            setTimeout(() => {
+                state.isCracking = true;
+                generateCracksData();
+            }, 9500);
+        }
+
+        const crackLines = [];
+        function generateCracksData() {
+            const centerX = window.innerWidth / 2;
+            const centerY = window.innerHeight / 2;
+            const numRays = 16;
+            
+            for (let i = 0; i < numRays; i++) {
+                const angle = (i / numRays) * Math.PI * 2 + (Math.random() - 0.5) * 0.3;
+                let currentX = centerX;
+                let currentY = centerY;
+                const segments = 8;
+                const totalLength = Math.max(window.innerWidth, window.innerHeight);
+
+                for (let j = 0; j < segments; j++) {
+                    const segLength = (totalLength / segments) * (Math.random() * 0.6 + 0.7);
+                    const nextX = currentX + Math.cos(angle + (Math.random() - 0.5) * 0.4) * segLength;
+                    const nextY = currentY + Math.sin(angle + (Math.random() - 0.5) * 0.4) * segLength;
+                    
+                    crackLines.push({
+                        x1: currentX, y1: currentY,
+                        x2: nextX, y2: nextY,
+                        triggerProgress: (j / segments) * 0.8 + Math.random() * 0.1
+                    });
+                    
+                    currentX = nextX;
+                    currentY = nextY;
+                }
+            }
+        }
+
+        function drawCracksProgressive() {
+            state.cracksProgress += 0.0035;
+            
+            if (Math.random() < 0.07 && state.cracksProgress < 0.9) {
+                playSound('crack');
+                state.shakeIntensity = 6.0;
+                setTimeout(() => state.shakeIntensity = 0, 100);
+            }
+
+            cracksCtx.clearRect(0, 0, cracksCanvas.width, cracksCanvas.height);
+            cracksCtx.strokeStyle = 'rgba(240, 245, 255, 0.85)';
+            cracksCtx.shadowColor = 'rgba(255, 255, 255, 0.4)';
+            cracksCtx.shadowBlur = 6;
+
+            crackLines.forEach(line => {
+                if (state.cracksProgress >= line.triggerProgress) {
+                    cracksCtx.lineWidth = (1.5 * (1 - line.triggerProgress)) + 0.5;
+                    cracksCtx.beginPath();
+                    cracksCtx.moveTo(line.x1, line.y1);
+                    cracksCtx.lineTo(line.x2, line.y2);
+                    cracksCtx.stroke();
+                }
+            });
+
+            if (state.cracksProgress >= 1.05) {
+                state.isCracking = false;
+                state.cracksProgress = 0;
+                cracksCtx.clearRect(0, 0, cracksCanvas.width, cracksCanvas.height);
+                triggerFlashAndWhiteout();
+            }
+        }
+
+        function triggerFlashAndWhiteout() {
+            playSound('rumble');
+            flashOverlay.style.opacity = '1';
+            state.shakeIntensity = 15.0;
+
+            setTimeout(() => {
+                state.shakeIntensity = 0;
+                flashOverlay.style.transition = 'opacity 3.5s ease';
+                flashOverlay.style.opacity = '0';
+            }, 1200);
+
+            setTimeout(() => {
+                document.getElementById('sim-text').style.display = 'none';
+                const staticUI = document.getElementById('sim-static-ui');
+                staticUI.style.display = 'flex';
+                
+                setTimeout(() => {
+                    document.getElementById('sim-subtext').style.opacity = '1';
+                    document.getElementById('btn-restart-sim').style.opacity = '1';
+                }, 1500);
+            }, 2500);
+        }
+
+
+        // CAMINHO DO "NÃO" (Aceleração e Continuidade)
+        document.getElementById('btn-nao').addEventListener('click', () => {
+            document.getElementById('exhaustion-ui').classList.remove('show');
+            
+            switchScreen('scene-main', 'scene-nao-interlude');
+            stopTicTac();
+            clearTimeout(state.countdownTimeout);
+
+            setTimeout(() => {
+                switchScreen('scene-nao-interlude', 'scene-main');
+                // Retoma o tempo multiplicando a velocidade básica por 2.5x
+                state.speedMultiplier = 2.5;
+                startTicTac();
+                startCountdown();
+            }, 5000);
+        });
+
+
+        // FINAL DA CONTAGEM (00:00 - ESGOTAMENTO TOTAL)
+        function triggerTimeoutFinal() {
+            stopTicTac();
+            clearTimeout(state.countdownTimeout);
+            window.removeEventListener('mousemove', handleEvasion);
+            window.removeEventListener('touchmove', handleEvasion);
+            
+            clock.style.opacity = '0';
+            document.getElementById('main-ui').style.opacity = '0';
+            document.getElementById('exhaustion-ui').classList.remove('show');
+            
+            state.shakeIntensity = 18.0;
+            playSound('rumble');
+
+            setTimeout(() => {
+                state.shakeIntensity = 0;
+                switchScreen('scene-main', 'scene-timeout-final');
+                executeTimeoutSequence();
+            }, 1500);
+        }
+
+        function executeTimeoutSequence() {
+            const t1 = document.getElementById('timeout-text-1');
+            const t2 = document.getElementById('timeout-text-2');
+            const btn = document.getElementById('btn-restart-timeout');
+
+            setTimeout(() => {
+                t1.textContent = "É cansativo correr atrás do tempo, não é?";
+                t1.classList.add('show');
+            }, 1000);
+
+            setTimeout(() => {
+                t2.innerHTML = "Seu desgaste não veio da passagem do tempo.<br>Veio da tentativa constante de alcançá-lo.";
+                t2.classList.add('show');
+            }, 4500);
+
+            setTimeout(() => {
+                t1.classList.remove('show');
+                t2.classList.remove('show');
+            }, 9500);
+
+            setTimeout(() => {
+                t1.textContent = "O tempo nunca para...";
+                t1.classList.add('show');
+            }, 12000);
+
+            setTimeout(() => {
+                t2.textContent = "Ele sempre levará os momentos, mas deixará as memórias.Aproveite cada segundo.";
+                t2.classList.add('show');
+                btn.style.display = 'inline-block';
+            }, 15000);
+        }
+
+        function restartExperience() {
+            location.reload();
+        }
+        document.getElementById('btn-restart-sim').addEventListener('click', restartExperience);
+        document.getElementById('btn-restart-timeout').addEventListener('click', restartExperience);
+
+    </script>
+</body>
+</html>
